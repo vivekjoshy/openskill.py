@@ -11,7 +11,15 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from openskill.models.common import _normalize
-from openskill.models.weng_lin.common import _unwind, phi_major, phi_major_inverse
+from openskill.models.weng_lin.common import (
+    _check_present,
+    _enter_match,
+    _leave_match,
+    _present_teams,
+    _unwind,
+    phi_major,
+    phi_major_inverse,
+)
 
 __all__: list[str] = ["BradleyTerryPart", "BradleyTerryPartRating"]
 
@@ -473,6 +481,7 @@ class BradleyTerryPart:
         weights: list[list[float]] | None = None,
         tau: float | None = None,
         limit_sigma: bool | None = None,
+        present: list[list[float]] | None = None,
     ) -> list[list[BradleyTerryPartRating]]:
         """
         Calculate the new ratings based on the given teams and parameters.
@@ -495,6 +504,12 @@ class BradleyTerryPart:
 
         :param limit_sigma: Boolean that determines whether to restrict
                             the value of sigma from increasing.
+
+        :param present: A list of lists of floats from 0 to 1, where each inner
+                        list represents the fraction of the match each player
+                        was present for. A team is only as strong as the players
+                        who were present, and a player with 0 keeps the same
+                        rating. Cannot be used if :code:`balance` is on.
 
         :return: A list of teams where each team is a list of updated
                 :class:`BradleyTerryPartRating` objects.
@@ -584,6 +599,9 @@ class BradleyTerryPart:
                             f"not '{weight.__class__.__name__}'."
                         )
 
+        # Catch present argument errors
+        _check_present(teams, present, self.balance)
+
         # Deep Copy Teams
         original_teams = teams
         teams = copy.deepcopy(original_teams)
@@ -596,6 +614,10 @@ class BradleyTerryPart:
                 teams[team_index][player_index].sigma = math.sqrt(
                     player.sigma * player.sigma + tau_squared
                 )
+
+        # Scale Players by Presence
+        if present is not None:
+            _enter_match(teams, present)
 
         # Convert Score to Ranks
         if not ranks and scores:
@@ -642,6 +664,10 @@ class BradleyTerryPart:
                 for player in item:
                     team.append(player)
                 processed_result.append(team)
+
+        # Undo Scaling by Presence
+        if present is not None:
+            _leave_match(original_teams, processed_result, present)
 
         # Possible Final Result
         final_result = processed_result
@@ -837,7 +863,11 @@ class BradleyTerryPart:
 
         return result
 
-    def predict_win(self, teams: list[list[BradleyTerryPartRating]]) -> list[float]:
+    def predict_win(
+        self,
+        teams: list[list[BradleyTerryPartRating]],
+        present: list[list[float]] | None = None,
+    ) -> list[float]:
         r"""
         Predict how likely a match up against teams of one or more players
         will go. This algorithm has a time complexity of
@@ -847,10 +877,16 @@ class BradleyTerryPart:
         :cite:p:`Ibstedt1322103` to asymmetric n-player n-teams.
 
         :param teams: A list of two or more teams.
+
+        :param present: A list of lists of floats from 0 to 1, where each inner
+                        list represents the fraction of the match each player
+                        is present for.
+
         :return: A list of odds of each team winning.
         """
         # Check Arguments
         self._check_teams(teams)
+        teams = _present_teams(teams, present, self.balance)
 
         n = len(teams)
 
@@ -889,17 +925,27 @@ class BradleyTerryPart:
         total_probability = sum(win_probabilities)
         return [probability / total_probability for probability in win_probabilities]
 
-    def predict_draw(self, teams: list[list[BradleyTerryPartRating]]) -> float:
+    def predict_draw(
+        self,
+        teams: list[list[BradleyTerryPartRating]],
+        present: list[list[float]] | None = None,
+    ) -> float:
         r"""
         Predict how likely a match up against teams of one or more players
         will draw. This algorithm has a time complexity of
         :math:`\mathcal{0}(n^2)` where 'n' is the number of teams.
 
         :param teams: A list of two or more teams.
+
+        :param present: A list of lists of floats from 0 to 1, where each inner
+                        list represents the fraction of the match each player
+                        is present for.
+
         :return: The odds of a draw.
         """
         # Check Arguments
         self._check_teams(teams)
+        teams = _present_teams(teams, present, self.balance)
 
         total_player_count = sum(len(team) for team in teams)
         draw_probability = 1 / total_player_count
@@ -931,7 +977,9 @@ class BradleyTerryPart:
         return sum(pairwise_probabilities) / len(pairwise_probabilities)
 
     def predict_rank(
-        self, teams: list[list[BradleyTerryPartRating]]
+        self,
+        teams: list[list[BradleyTerryPartRating]],
+        present: list[list[float]] | None = None,
     ) -> list[tuple[int, float]]:
         r"""
         Predict the shape of a match outcome. This algorithm has a time
@@ -939,9 +987,15 @@ class BradleyTerryPart:
         number of teams.
 
         :param teams: A list of two or more teams.
+
+        :param present: A list of lists of floats from 0 to 1, where each inner
+                        list represents the fraction of the match each player
+                        is present for.
+
         :return: A list of team ranks with their probabilities.
         """
         self._check_teams(teams)
+        teams = _present_teams(teams, present, self.balance)
 
         n = len(teams)
         team_ratings = self._calculate_team_ratings(teams)

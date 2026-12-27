@@ -14,8 +14,8 @@ usually redundant and won't improve predictions.
 2. Does this library support partial play?
 ++++++++++++++++++++++++++++++++++++++++++
 
-Yes, however it's only effective if the player's playtime determines the win condition. You can use any number
-representing playtime and invert it relative to all other player durations. Simply pass these values into :code:`weights`.
+Yes. Pass the fraction of the match that each player played, from 0 to 1, into :code:`present`. A team is then only as strong
+as the players who were there. More details can be found in the :doc:`manual`.
 
 3. Does this library support score margins?
 +++++++++++++++++++++++++++++++++++++++++++
