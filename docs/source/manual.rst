@@ -236,6 +236,37 @@ Always make sure the metric you choose in your game is something that significan
    [[p1], [p2], [p3], [p4]] = model.rate(match, weights=weights)
 
 
+Partial Play
+------------
+
+If some players were only there for a part of the match, you can pass the :code:`present` argument. It takes a number from
+0 to 1 for each player. Use 1 for the full match, 0.5 for half of it and 0 for a player who was not there.
+
+.. code-block:: python
+
+   a, b, c, d = [model.rating() for _ in range(4)]
+   present = [[1, 0.5], [1, 1]]
+   [[a, b], [c, d]] = model.rate([[a, b], [c, d]], present=present)
+
+Here :code:`b` played for half of the match, so the model expects less from the first team. The rating of :code:`b` also
+changes less than it would after a full match, both after a win and after a loss. A player with 0 keeps exactly the same rating.
+
+If a substitute came in, list both players:
+
+.. code-block:: python
+
+   starter, substitute, teammate = [model.rating() for _ in range(3)]
+   present = [[0.7, 0.3, 1], [1, 1]]
+   model.rate([[starter, substitute, teammate], [c, d]], present=present)
+
+The difference with :code:`weights` is that :code:`present` changes the strength of the team before the result is considered,
+while :code:`weights` only divides the credit for the result between the players. You can use both at the same time. If you have
+the playtime in minutes, divide it by the length of the match first. Each team needs at least one player with more than 0,
+and :code:`present` cannot be used with a model that has :code:`balance` turned on.
+
+The methods for predictions below also accept :code:`present`. This is the weighted team strength of :cite:t:`hua2026general`.
+
+
 Matchmaking
 -----------
 

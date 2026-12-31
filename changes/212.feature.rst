@@ -1,0 +1,1 @@
+Add a ``present`` argument to ``rate``, ``predict_win``, ``predict_draw`` and ``predict_rank`` for partial play. It is the fraction of the match, from 0 to 1, that each player was there for.
